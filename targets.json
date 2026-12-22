@@ -31,35 +31,35 @@
       "id": "mtg_all",
       "site": "hobbiesville",
       "name": "Hobbiesville — MTG (All)",
-      "state_file": "baseline.json",
+      "state_file": "baselines/hobbiesville-mtg-all.json",
       "url": "https://www.hobbiesville.com/collections/magic-the-gathering?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=212099760150&location_id=35200073750"
     },
     {
       "id": "mtg_booster_boxes",
       "site": "hobbiesville",
       "name": "Hobbiesville — MTG Booster Boxes",
-      "state_file": "baseline-hobbiesville-mtg-booster-boxes.json",
+      "state_file": "baselines/hobbiesville-mtg-booster-boxes.json",
       "url": "https://www.hobbiesville.com/collections/magic-the-gathering-booster-boxes?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=297337454730&location_id=35200073750"
     },
     {
       "id": "mtg_collection_boxes",
       "site": "hobbiesville",
       "name": "Hobbiesville — MTG Collection Boxes",
-      "state_file": "baseline-hobbiesville-mtg-collection-boxes.json",
+      "state_file": "baselines/hobbiesville-mtg-collection-boxes.json",
       "url": "https://www.hobbiesville.com/collections/magic-the-gathering-collection-boxes?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=297337618570&location_id=35200073750"
     },
     {
       "id": "magic_online",
       "site": "laytongaming",
       "name": "Layton Gaming — Magic Online",
-      "state_file": "baseline-laytongaming-magic-online.json",
+      "state_file": "baselines/laytongaming-magic-online.json",
       "url": "https://laytongaming.com/collections/magic-online?srsltid=AY6E960qd1QMx6HK2KcGSGMCk_9Dv5GMTLEC5yTp5YH0O-LHNr1V3TtB&sort_by=created-descending"
     },
     {
       "id": "pokemon_online",
       "site": "laytongaming",
       "name": "Layton Gaming — Pokémon Online",
-      "state_file": "baseline-laytongaming-pokemon-online.json",
+      "state_file": "baselines/laytongaming-pokemon-online.json",
       "url": "https://laytongaming.com/collections/pokemon-online?srsltid=AY6E9617FjlCpKhKYXre1ctgaZkuZrSUmrDHEn3R6Dco8HSA1j9Y-cUW&sort_by=created-descending"
     }
   ]

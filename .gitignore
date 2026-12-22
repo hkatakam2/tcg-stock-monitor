@@ -1,6 +1,5 @@
 .monitor.lock
-baseline.json
-baseline-*.json
+baselines/*.json
 run_health.json
 latest_scrape.json
 __pycache__/

@@ -29,14 +29,14 @@ class MonitorTests(unittest.TestCase):
                     "id": "mtg_all",
                     "site": "hobbiesville",
                     "name": "Hobbiesville — MTG (All)",
-                    "state_file": "baseline.json",
+                    "state_file": "baselines/hobbiesville-mtg-all.json",
                     "url": "https://www.hobbiesville.com/collections/magic-the-gathering",
                 },
                 {
                     "id": "magic_online",
                     "site": "laytongaming",
                     "name": "Layton Gaming — Magic Online",
-                    "state_file": "baseline-laytongaming-magic-online.json",
+                    "state_file": "baselines/laytongaming-magic-online.json",
                     "url": "https://laytongaming.com/collections/magic-online",
                 },
             ],
@@ -52,8 +52,8 @@ class MonitorTests(unittest.TestCase):
             try:
                 with tempfile.TemporaryDirectory() as other_cwd:
                     os.chdir(other_cwd)
-                    resolved = monitor.resolve_path(config_path, "baseline.json")
-                    self.assertEqual(resolved, config_path.resolve().parent / "baseline.json")
+                    resolved = monitor.resolve_path(config_path, "baselines/hobbiesville-mtg-all.json")
+                    self.assertEqual(resolved, config_path.resolve().parent / "baselines/hobbiesville-mtg-all.json")
             finally:
                 os.chdir(old_cwd)
 
@@ -111,7 +111,7 @@ class MonitorTests(unittest.TestCase):
             res = monitor.batch_diff(config_path, scrape, allow_init=False)
             self.assertEqual(res["summary"]["errored"], 1)
             self.assertEqual(res["summary"]["succeeded"], 0)
-            self.assertFalse((Path(tmpdir) / "baseline.json").exists())
+            self.assertFalse((Path(tmpdir) / "baselines/hobbiesville-mtg-all.json").exists())
 
             health = json.loads((Path(tmpdir) / "run_health.json").read_text(encoding="utf-8"))
             self.assertEqual(health["targets"]["mtg_all"]["consecutive_errors"], 1)
@@ -121,7 +121,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(init_res["summary"]["succeeded"], 1)
             self.assertEqual(init_res["summary"]["initialized"], 1)
             self.assertEqual(init_res["summary"]["new_item_count"], 0)
-            self.assertTrue((Path(tmpdir) / "baseline.json").exists())
+            self.assertTrue((Path(tmpdir) / "baselines/hobbiesville-mtg-all.json").exists())
 
             health = json.loads((Path(tmpdir) / "run_health.json").read_text(encoding="utf-8"))
             self.assertEqual(health["targets"]["mtg_all"]["consecutive_errors"], 0)
@@ -202,7 +202,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(res["alerts"]["new_other"][0]["handle"], "box-e")
             self.assertEqual(res["targets"]["mtg_all"]["preserved_unknown_count"], 1)
 
-            baseline = json.loads((Path(tmpdir) / "baseline.json").read_text(encoding="utf-8"))
+            baseline = json.loads((Path(tmpdir) / "baselines/hobbiesville-mtg-all.json").read_text(encoding="utf-8"))
             self.assertEqual(baseline["items"]["box-b"]["availability"], "in_stock")
             self.assertIn("box-c", baseline["items"])
 
@@ -232,7 +232,7 @@ class MonitorTests(unittest.TestCase):
                 }
             }
             monitor.batch_diff(config_path, seed, allow_init=True)
-            before_magic = (Path(tmpdir) / "baseline-laytongaming-magic-online.json").read_text(
+            before_magic = (Path(tmpdir) / "baselines/laytongaming-magic-online.json").read_text(
                 encoding="utf-8"
             )
 
@@ -262,7 +262,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(res["summary"]["errored"], 1)
             self.assertEqual(res["summary"]["new_in_stock_count"], 1)
 
-            after_magic = (Path(tmpdir) / "baseline-laytongaming-magic-online.json").read_text(
+            after_magic = (Path(tmpdir) / "baselines/laytongaming-magic-online.json").read_text(
                 encoding="utf-8"
             )
             self.assertEqual(before_magic, after_magic)
@@ -277,7 +277,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(by_id["mtg_all"]["item_count"], 2)
             self.assertEqual(by_id["magic_online"]["consecutive_errors"], 1)
 
-            tmp_files = list(Path(tmpdir).glob("*.tmp"))
+            tmp_files = list(Path(tmpdir).rglob("*.tmp"))
             self.assertEqual(tmp_files, [])
 
 

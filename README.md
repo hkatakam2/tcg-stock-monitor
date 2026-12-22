@@ -111,7 +111,7 @@ This project intentionally **decouples fetching from diffing**:
 └──────────┬────────────────────┬─────────────┘
            │                    │
            ▼                    ▼
-     baseline*.json      run_health.json
+     baselines/*.json      run_health.json
    (tracked inventory)  (consecutive_errors)
            │
            ▼
@@ -136,7 +136,7 @@ Instead of hardcoding URLs and CSS selectors inside Python logic, everything abo
 - **Per-site extraction rules (`"sites"`):**
   - **`hobbiesville`** (`https://www.hobbiesville.com`): Waits for visible `.store-pass-product` cards matching `rect.width > 50 && rect.height > 50 && rect.left >= 0`, ignores `.shopify-collection-seo-results__list`, confirms `Sort: Recently Added`, and sets `"require_results_counter": false` so smaller collections (`<=30` items, like Collection Boxes) don't fail unnecessarily.
   - **`laytongaming`** (`https://laytongaming.com`): Confirms `select#SortBy == "created-descending"`, reads `.filters-toolbar__product-count`, extracts rows from `#Collection ul.grid--view-items > li.grid__item--collection-template` (`a.grid-view-item__link`, `.grid-view-item__title`, `dl.price`), and marks an item `"Sold Out"` if `dl.price.price--sold-out` or a visible `.price__badge--sold-out` is present (otherwise `"In Stock"`).
-- **Monitored targets (`"targets"`):** 5 collections, each with a stable `id`, `site`, human-readable `name`, `url`, and a **relative `state_file`** (`baseline.json`, `baseline-hobbiesville-mtg-booster-boxes.json`, `baseline-hobbiesville-mtg-collection-boxes.json`, `baseline-laytongaming-magic-online.json`, `baseline-laytongaming-pokemon-online.json`).
+- **Monitored targets (`"targets"`):** 5 collections, each with a stable `id`, `site`, human-readable `name`, `url`, and a **relative `state_file`** (`baselines/hobbiesville-mtg-all.json`, `baselines/hobbiesville-mtg-booster-boxes.json`, `baselines/hobbiesville-mtg-collection-boxes.json`, `baselines/laytongaming-magic-online.json`, `baselines/laytongaming-pokemon-online.json`).
 
 ### 2. `monitor.py` — The State & Diff Engine
 Written using **Python 3 standard library only** (compatible with Python 3.9+, zero third-party packages, zero network calls).
@@ -220,8 +220,8 @@ python3 /Users/hemakatakam/Projects/tcg-stock-monitor/monitor.py batch-diff \
 
 ### What's Tracked in Git vs. Ignored
 See [`.gitignore`](.gitignore):
-- **Committed:** code, config, tests, and this guide (`monitor.py`, `targets.json`, `test_monitor.py`, `README.md`, `.gitignore`).
-- **Ignored (local runtime state):** `.monitor.lock`, `baseline.json`, `baseline-*.json`, `run_health.json`, `latest_scrape.json`, `__pycache__/`, `*.pyc`, `*.tmp`.
+- **Committed:** code, config, tests, and this guide (`monitor.py`, `targets.json`, `test_monitor.py`, `README.md`, `.gitignore`, `baselines/.gitkeep`).
+- **Ignored (local runtime state):** `.monitor.lock`, `baselines/*.json`, `run_health.json`, `latest_scrape.json`, `__pycache__/`, `*.pyc`, `*.tmp`.
 
 ### Running This Without Antigravity
 You do **not** need Antigravity or an LLM to run this monitor. Because `monitor.py` and `targets.json` are standalone, you can swap out only the scheduler + fetcher + notifier:
