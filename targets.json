@@ -1,0 +1,66 @@
+{
+  "retry_wait_seconds": 10,
+  "max_retries": 1,
+  "health_file": "run_health.json",
+  "sites": {
+    "hobbiesville": {
+      "base_url": "https://www.hobbiesville.com",
+      "wait_selector": ".store-pass-product",
+      "visible_card_rule": "rect.width > 50 && rect.height > 50 && rect.left >= 0",
+      "ignore_selectors": [
+        ".shopify-collection-seo-results__list"
+      ],
+      "confirm_sort": "Recently Added",
+      "require_results_counter": false,
+      "notes": "Wait for visible .store-pass-product cards (rect.width > 50 && rect.height > 50 && rect.left >= 0), ignore .shopify-collection-seo-results__list, confirm Sort: Recently Added. Do not require a results counter when <=30 items (e.g. Collection Boxes)."
+    },
+    "laytongaming": {
+      "base_url": "https://laytongaming.com",
+      "confirm_sort_selector": "select#SortBy",
+      "confirm_sort_value": "created-descending",
+      "count_selector": ".filters-toolbar__product-count",
+      "item_selector": "#Collection ul.grid--view-items > li.grid__item--collection-template",
+      "link_selector": "a.grid-view-item__link",
+      "title_selector": ".grid-view-item__title",
+      "price_selector": "dl.price",
+      "sold_out_rule": "Sold Out if dl.price.price--sold-out or visible .price__badge--sold-out else In Stock"
+    }
+  },
+  "targets": [
+    {
+      "id": "mtg_all",
+      "site": "hobbiesville",
+      "name": "Hobbiesville — MTG (All)",
+      "state_file": "baseline.json",
+      "url": "https://www.hobbiesville.com/collections/magic-the-gathering?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=212099760150&location_id=35200073750"
+    },
+    {
+      "id": "mtg_booster_boxes",
+      "site": "hobbiesville",
+      "name": "Hobbiesville — MTG Booster Boxes",
+      "state_file": "baseline-hobbiesville-mtg-booster-boxes.json",
+      "url": "https://www.hobbiesville.com/collections/magic-the-gathering-booster-boxes?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=297337454730&location_id=35200073750"
+    },
+    {
+      "id": "mtg_collection_boxes",
+      "site": "hobbiesville",
+      "name": "Hobbiesville — MTG Collection Boxes",
+      "state_file": "baseline-hobbiesville-mtg-collection-boxes.json",
+      "url": "https://www.hobbiesville.com/collections/magic-the-gathering-collection-boxes?product_line=All&sort=Recently+Added&limit=30&shopify_collection_id=297337618570&location_id=35200073750"
+    },
+    {
+      "id": "magic_online",
+      "site": "laytongaming",
+      "name": "Layton Gaming — Magic Online",
+      "state_file": "baseline-laytongaming-magic-online.json",
+      "url": "https://laytongaming.com/collections/magic-online?srsltid=AY6E960qd1QMx6HK2KcGSGMCk_9Dv5GMTLEC5yTp5YH0O-LHNr1V3TtB&sort_by=created-descending"
+    },
+    {
+      "id": "pokemon_online",
+      "site": "laytongaming",
+      "name": "Layton Gaming — Pokémon Online",
+      "state_file": "baseline-laytongaming-pokemon-online.json",
+      "url": "https://laytongaming.com/collections/pokemon-online?srsltid=AY6E9617FjlCpKhKYXre1ctgaZkuZrSUmrDHEn3R6Dco8HSA1j9Y-cUW&sort_by=created-descending"
+    }
+  ]
+}

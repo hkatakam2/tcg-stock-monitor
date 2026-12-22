@@ -1,0 +1,9 @@
+.monitor.lock
+baseline.json
+baseline-*.json
+run_health.json
+latest_scrape.json
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
