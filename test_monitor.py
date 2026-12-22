@@ -2,12 +2,15 @@
 """Unit tests for monitor.py using isolated temporary directories."""
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import monitor  # noqa: E402
@@ -279,6 +282,263 @@ class MonitorTests(unittest.TestCase):
 
             tmp_files = list(Path(tmpdir).rglob("*.tmp"))
             self.assertEqual(tmp_files, [])
+
+    def test_build_mac_notification_quiet_and_transient_errors(self) -> None:
+        self.assertIsNone(
+            monitor.build_mac_notification(
+                {
+                    "alerts": {"restocks": [], "new_in_stock": [], "new_other": []},
+                    "errors": [],
+                }
+            )
+        )
+        # new_other only (out of stock / unknown) stays silent.
+        self.assertIsNone(
+            monitor.build_mac_notification(
+                {
+                    "alerts": {
+                        "restocks": [],
+                        "new_in_stock": [],
+                        "new_other": [
+                            {
+                                "site": "hobbiesville",
+                                "handle": "box-oos",
+                                "title": "Sold Out Box",
+                                "availability": "out_of_stock",
+                            }
+                        ],
+                    },
+                    "errors": [],
+                }
+            )
+        )
+        # Transient errors (1, 2) and non-reminder error counts (4) stay silent.
+        for count in (1, 2, 4):
+            self.assertIsNone(
+                monitor.build_mac_notification(
+                    {
+                        "alerts": {"restocks": [], "new_in_stock": [], "new_other": []},
+                        "errors": [
+                            {
+                                "target_id": "mtg_all",
+                                "target_name": "Hobbiesville — MTG (All)",
+                                "consecutive_errors": count,
+                            }
+                        ],
+                    }
+                )
+            )
+
+    def test_build_mac_notification_persistent_error_and_repeat(self) -> None:
+        for count in (3, 27):
+            payload = monitor.build_mac_notification(
+                {
+                    "alerts": {"restocks": [], "new_in_stock": [], "new_other": []},
+                    "errors": [
+                        {
+                            "target_id": "mtg_all",
+                            "target_name": "Hobbiesville — MTG (All)",
+                            "consecutive_errors": count,
+                        }
+                    ],
+                }
+            )
+            self.assertIsNotNone(payload)
+            assert payload is not None
+            self.assertEqual(payload["title"], "TCG Monitor Error")
+            self.assertEqual(payload["subtitle"], f"1 target failing ({count}x)")
+            self.assertIn(f"({count}x)", payload["message"])
+
+    def test_build_mac_notification_dedupes_and_truncates_items(self) -> None:
+        payload = monitor.build_mac_notification(
+            {
+                "alerts": {
+                    "restocks": [
+                        {
+                            "target_id": "mtg_all",
+                            "site": "hobbiesville",
+                            "handle": "box-a",
+                            "title": "Box A",
+                            "price": "$100.00",
+                            "url": "https://www.hobbiesville.com/products/box-a",
+                        },
+                        {
+                            "target_id": "mtg_booster_boxes",
+                            "site": "hobbiesville",
+                            "handle": "box-a",
+                            "title": "Box A",
+                            "price": "$100.00",
+                            "url": "https://www.hobbiesville.com/products/box-a",
+                        },
+                    ],
+                    "new_in_stock": [
+                        # Same item as restock should be skipped.
+                        {
+                            "target_id": "mtg_collection_boxes",
+                            "site": "hobbiesville",
+                            "handle": "box-a",
+                            "title": "Box A",
+                            "price": "$100.00",
+                            "url": "https://www.hobbiesville.com/products/box-a",
+                        },
+                        {
+                            "target_id": "mtg_all",
+                            "site": "hobbiesville",
+                            "handle": "box-b",
+                            "title": "Box B",
+                            "price": None,
+                            "url": "https://www.hobbiesville.com/products/box-b",
+                        },
+                        {
+                            "target_id": "magic_online",
+                            "site": "laytongaming",
+                            "handle": "box-c",
+                            "title": "Box C",
+                            "price": "$120.00",
+                            "url": "https://laytongaming.com/products/box-c",
+                        },
+                        {
+                            "target_id": "pokemon_online",
+                            "site": "laytongaming",
+                            "handle": "box-d",
+                            "title": "Box D",
+                            "price": "$80.00",
+                            "url": "https://laytongaming.com/products/box-d",
+                        },
+                    ],
+                    "new_other": [],
+                },
+                "errors": [
+                    {
+                        "target_id": "pokemon_online",
+                        "target_name": "Layton Gaming — Pokémon Online",
+                        "consecutive_errors": 3,
+                    }
+                ],
+            }
+        )
+        self.assertIsNotNone(payload)
+        assert payload is not None
+        self.assertEqual(payload["title"], "TCG Stock Alert")
+        self.assertEqual(payload["subtitle"], "1 Restock, 3 New In-Stock")
+        self.assertEqual(
+            payload["message"],
+            "Box A ($100.00); Box B; Box C ($120.00) (+1 more); 1 target failing",
+        )
+        self.assertEqual(payload["sound"], "Glass")
+
+    def test_send_mac_notification_uses_argv_and_handles_failure(self) -> None:
+        tricky_msg = 'Item "Special" \\ 100%'
+        with patch("monitor.subprocess.run") as mock_run:
+            mock_run.return_value = subprocess.CompletedProcess(
+                args=[], returncode=0, stdout="", stderr=""
+            )
+            res = monitor.send_mac_notification("Title", "Sub", tricky_msg)
+            self.assertTrue(res["sent"])
+            called_cmd = mock_run.call_args[0][0]
+            self.assertEqual(called_cmd[0], "/usr/bin/osascript")
+            self.assertIn("--", called_cmd)
+            self.assertEqual(called_cmd[-4:], [tricky_msg, "Title", "Sub", "Glass"])
+
+        with patch("monitor.subprocess.run") as mock_run:
+            mock_run.return_value = subprocess.CompletedProcess(
+                args=[], returncode=1, stdout="", stderr="permission denied"
+            )
+            res = monitor.send_mac_notification("Title", "Sub", "Body")
+            self.assertFalse(res["sent"])
+            self.assertIn("permission denied", res["error"])
+
+    def test_cli_batch_diff_notify_mac(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = self._make_workspace(tmpdir)
+            seed_path = Path(tmpdir) / "seed.json"
+            seed_path.write_text(
+                json.dumps(
+                    {
+                        "targets": {
+                            "mtg_all": {
+                                "items": [
+                                    {
+                                        "title": "Box A",
+                                        "url": "https://www.hobbiesville.com/products/box-a",
+                                        "price": "$100.00",
+                                        "availability": "Sold Out",
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # Baseline init should be silent.
+            stdout = io.StringIO()
+            with patch("monitor.send_mac_notification") as mock_notify, patch.object(
+                sys, "stdout", stdout
+            ):
+                rc = monitor.main(
+                    [
+                        "batch-diff",
+                        "--config",
+                        str(config_path),
+                        "--input",
+                        str(seed_path),
+                        "--allow-init",
+                        "--notify-mac",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            mock_notify.assert_not_called()
+            parsed = json.loads(stdout.getvalue())
+            self.assertEqual(
+                parsed["notification"], {"sent": False, "reason": "no_actionable_alerts"}
+            )
+
+            # Restock should trigger one notification.
+            restock_path = Path(tmpdir) / "restock.json"
+            restock_path.write_text(
+                json.dumps(
+                    {
+                        "targets": {
+                            "mtg_all": {
+                                "items": [
+                                    {
+                                        "title": "Box A",
+                                        "url": "https://www.hobbiesville.com/products/box-a",
+                                        "price": "$105.00",
+                                        "availability": "In Stock",
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with patch(
+                "monitor.send_mac_notification",
+                return_value={"sent": True, "title": "TCG Stock Alert"},
+            ) as mock_notify, patch.object(sys, "stdout", stdout):
+                rc = monitor.main(
+                    [
+                        "batch-diff",
+                        "--config",
+                        str(config_path),
+                        "--input",
+                        str(restock_path),
+                        "--notify-mac",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            mock_notify.assert_called_once_with(
+                title="TCG Stock Alert",
+                subtitle="1 Restock",
+                message="Box A ($105.00)",
+                sound="Glass",
+            )
+            parsed = json.loads(stdout.getvalue())
+            self.assertTrue(parsed["notification"]["sent"])
 
 
 if __name__ == "__main__":

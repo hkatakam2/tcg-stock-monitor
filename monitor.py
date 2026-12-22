@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -485,6 +486,7 @@ def batch_diff(config_path: Path, input_data: Any, allow_init: bool = False) -> 
                     alert = {
                         "target_id": target_id,
                         "target_name": target_name,
+                        "site": site_id,
                         "handle": handle,
                         "title": item["title"],
                         "url": item["url"],
@@ -511,6 +513,7 @@ def batch_diff(config_path: Path, input_data: Any, allow_init: bool = False) -> 
                             {
                                 "target_id": target_id,
                                 "target_name": target_name,
+                                "site": site_id,
                                 "handle": handle,
                                 "title": item["title"],
                                 "url": item["url"],
@@ -645,6 +648,158 @@ def get_status(config_path: Path) -> Dict[str, Any]:
     }
 
 
+def _alert_dedupe_key(item: Dict[str, Any]) -> Tuple[str, str]:
+    site = str(item.get("site") or "").strip().lower()
+    if not site:
+        url = str(item.get("url") or "")
+        site = urlsplit(url).netloc.lower()
+    handle = str(item.get("handle") or "").strip().lower()
+    return (site, handle)
+
+
+def _format_alert_item(item: Dict[str, Any]) -> str:
+    title = str(item.get("title") or item.get("handle") or "Unknown item").strip()
+    price = str(item.get("price") or "").strip()
+    if price:
+        return f"{title} ({price})"
+    return title
+
+
+def _truncate_text(text: str, limit: int = 220) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 3].rstrip() + "..."
+
+
+def build_mac_notification(
+    diff_result: Dict[str, Any],
+    error_threshold: int = 3,
+    error_repeat_interval: int = 24,
+) -> Optional[Dict[str, str]]:
+    """Build a single low-noise macOS notification payload from batch_diff output."""
+    alerts = diff_result.get("alerts") or {}
+    raw_restocks = alerts.get("restocks") or []
+    raw_new_in_stock = alerts.get("new_in_stock") or []
+
+    seen_keys = set()
+    restocks: List[Dict[str, Any]] = []
+    for item in raw_restocks:
+        if not isinstance(item, dict):
+            continue
+        key = _alert_dedupe_key(item)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        restocks.append(item)
+
+    new_in_stock: List[Dict[str, Any]] = []
+    for item in raw_new_in_stock:
+        if not isinstance(item, dict):
+            continue
+        key = _alert_dedupe_key(item)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        new_in_stock.append(item)
+
+    persistent_errors: List[Dict[str, Any]] = []
+    for err in diff_result.get("errors") or []:
+        if not isinstance(err, dict):
+            continue
+        try:
+            consecutive = int(err.get("consecutive_errors", 0))
+        except (TypeError, ValueError):
+            continue
+        if consecutive == error_threshold or (
+            consecutive > error_threshold
+            and error_repeat_interval > 0
+            and (consecutive - error_threshold) % error_repeat_interval == 0
+        ):
+            persistent_errors.append(err)
+
+    if not restocks and not new_in_stock and not persistent_errors:
+        return None
+
+    has_stock = bool(restocks or new_in_stock)
+    title = "TCG Stock Alert" if has_stock else "TCG Monitor Error"
+
+    if has_stock:
+        subtitle_parts: List[str] = []
+        if restocks:
+            label = "Restock" if len(restocks) == 1 else "Restocks"
+            subtitle_parts.append(f"{len(restocks)} {label}")
+        if new_in_stock:
+            subtitle_parts.append(f"{len(new_in_stock)} New In-Stock")
+        subtitle = ", ".join(subtitle_parts)
+
+        combined = restocks + new_in_stock
+        shown = [_format_alert_item(item) for item in combined[:3]]
+        message = "; ".join(shown)
+        remaining = len(combined) - len(shown)
+        if remaining > 0:
+            message += f" (+{remaining} more)"
+        if persistent_errors:
+            err_label = "target" if len(persistent_errors) == 1 else "targets"
+            message += f"; {len(persistent_errors)} {err_label} failing"
+    else:
+        err_label = "target" if len(persistent_errors) == 1 else "targets"
+        if len(persistent_errors) == 1:
+            count = int(persistent_errors[0].get("consecutive_errors", 0))
+            subtitle = f"1 {err_label} failing ({count}x)"
+        else:
+            subtitle = f"{len(persistent_errors)} {err_label} failing"
+        err_parts = [
+            f"{err.get('target_name') or err.get('target_id') or 'Unknown'} ({err.get('consecutive_errors')}x)"
+            for err in persistent_errors
+        ]
+        message = "; ".join(err_parts)
+
+    return {
+        "title": title,
+        "subtitle": subtitle,
+        "message": _truncate_text(message, 220),
+        "sound": "Glass",
+    }
+
+
+def send_mac_notification(
+    title: str,
+    subtitle: str,
+    message: str,
+    sound: str = "Glass",
+) -> Dict[str, Any]:
+    """Send a native macOS notification via osascript without shell/script interpolation."""
+    cmd = [
+        "/usr/bin/osascript",
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title (item 2 of argv) subtitle (item 3 of argv) sound name (item 4 of argv)",
+        "-e",
+        "end run",
+        "--",
+        message,
+        title,
+        subtitle,
+        sound,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"sent": False, "error": str(exc)}
+
+    if proc.returncode != 0:
+        err_text = (proc.stderr or proc.stdout or f"osascript exited with {proc.returncode}").strip()
+        return {"sent": False, "error": err_text}
+
+    return {
+        "sent": True,
+        "title": title,
+        "subtitle": subtitle,
+        "message": message,
+    }
+
+
 def _read_input_json(input_arg: str) -> Any:
     if input_arg == "-":
         return json.load(sys.stdin)
@@ -664,9 +819,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow creating missing baseline files from this scrape",
     )
+    diff_parser.add_argument(
+        "--notify-mac",
+        action="store_true",
+        help="Send a consolidated macOS notification for actionable alerts",
+    )
 
     status_parser = subparsers.add_parser("status", help="Show baseline and health status")
     status_parser.add_argument("--config", required=True, help="Path to targets.json")
+
+    subparsers.add_parser("test-notify", help="Send a test macOS notification")
 
     return parser
 
@@ -674,11 +836,33 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "test-notify":
+        notify_result = send_mac_notification(
+            title="TCG Stock Alert",
+            subtitle="Test Notification",
+            message="macOS alerts are active for TCG Stock & Restock Monitor.",
+        )
+        json.dump(notify_result, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0 if notify_result.get("sent") else 1
+
     config_path = Path(args.config)
 
     if args.command == "batch-diff":
         input_data = _read_input_json(args.input)
         result = batch_diff(config_path, input_data, allow_init=args.allow_init)
+        if args.notify_mac:
+            payload = build_mac_notification(result)
+            if payload is None:
+                result["notification"] = {"sent": False, "reason": "no_actionable_alerts"}
+            else:
+                result["notification"] = send_mac_notification(
+                    title=payload["title"],
+                    subtitle=payload["subtitle"],
+                    message=payload["message"],
+                    sound=payload["sound"],
+                )
         json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
         return 0
